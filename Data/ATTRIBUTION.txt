@@ -1,0 +1,9 @@
+DATA ATTRIBUTION
+
+Original data contributor: S. V. Easwaramoorthy (2020).
+Repository: UCI Machine Learning Repository.
+Persistent resource identifier (DOI): 10.24432/C5F62R.
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+
+The data have been modified and adapted by the competition organizers for educational purposes.
