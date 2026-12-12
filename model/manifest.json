@@ -1,0 +1,14 @@
+{
+  "format": 3,
+  "winner": "ensemble",
+  "sha256": {
+    "profiles.npz": "00f65d026256b72eefa4036b61936ed40e4c935128e91e125b3bbf6aba26e45f",
+    "lgb_count.txt.gz": "802a00004a9ccc8dbbdc4711e485feb003a07b53bc2feb8236f34a09413f4412",
+    "lgb_ratio.txt.gz": "a4b6513fd265b938fb622e9b2c6b59c1bf982f6e690f4e94b974c7d300e6f261",
+    "cat_ratio.cbm": "d0bae5317a9d249ec5ac4380543dfbe3ba25ecb379c7b2a2fdbb9f364b5e5ba9",
+    "cat_sqrt.cbm": "07294e43a49ecfcda597b3fd19be027007a8f3df69f972d1cde1752db05ed8cf",
+    "net_mean.npz": "7af5342762617ec3601a59d74e885f1b0e1fbb8b6ac5c0d35e5bec90500b75bb",
+    "net_median.npz": "de534b16d2b1047f8aef85e35acb5bd8799ec5e19ad208acce1a8d2ad65bb286",
+    "hour_l1.txt.gz": "518f8dbec75d4d941321c60707fabe7486970ace94db74fa64024beafc1af477"
+  }
+}

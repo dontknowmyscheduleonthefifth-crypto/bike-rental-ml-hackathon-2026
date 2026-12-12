@@ -1,55 +1,99 @@
 {
-  "seed": 42,
-  "winner": "context_ensemble",
+  "seeds": {
+    "catboost": 42,
+    "lightgbm": 2026,
+    "net_mean": [
+      42,
+      43,
+      44,
+      45
+    ],
+    "net_median": [
+      142,
+      143,
+      144,
+      145
+    ]
+  },
+  "winner": "ensemble",
   "rows": 1320,
+  "sha256": "b68dc74c14f53c3e4b4fc618faeb5e631c3b381e471733ca1a2862d5e29437e9",
   "validation_mae": {
-    "calendar_median": 242.3103494623656,
-    "hgb_l1_context": 85.85151368809065,
-    "hgb_l2_sqrt_context": 82.49966374385619,
-    "hgb_l2_context": 84.13207401246632,
-    "hgb_l1_hourly": 96.03767753347772,
-    "context_ensemble": 81.38754810009834
+    "median": 233.7364247311828,
+    "lgb_count": 82.94318672275512,
+    "lgb_ratio": 77.14876753076521,
+    "cat_ratio": 74.82844835856541,
+    "cat_sqrt": 77.41292901004464,
+    "net_mean": 75.1102116920882,
+    "net_median": 75.2509246454623,
+    "hour_l1": 88.24948355229753,
+    "ensemble": 69.5355908502009
   },
   "fold_mae": [
     {
-      "calendar_median": 273.5813802083333,
-      "hgb_l1_context": 93.56987477143684,
-      "hgb_l2_sqrt_context": 91.32386125537467,
-      "hgb_l2_context": 92.75828105842113,
-      "hgb_l1_hourly": 103.49361595262648,
-      "context_ensemble": 90.12850923186
+      "fold": 1,
+      "hours": 1536,
+      "median": 234.33854166666666,
+      "lgb_count": 82.71277718262662,
+      "lgb_ratio": 73.32993545432286,
+      "cat_ratio": 70.5164010127847,
+      "cat_sqrt": 71.520698197247,
+      "net_mean": 70.17068827500682,
+      "net_median": 72.28285210234839,
+      "hour_l1": 87.19863822442233,
+      "ensemble": 66.52434416105797
     },
     {
-      "calendar_median": 235.04034391534393,
-      "hgb_l1_context": 89.60722298473802,
-      "hgb_l2_sqrt_context": 84.85080424343286,
-      "hgb_l2_context": 85.53179636302876,
-      "hgb_l1_hourly": 98.22354807294552,
-      "context_ensemble": 84.1120184952662
+      "fold": 2,
+      "hours": 1512,
+      "median": 244.56117724867724,
+      "lgb_count": 81.69778609903004,
+      "lgb_ratio": 77.72554273153969,
+      "cat_ratio": 73.41933116285708,
+      "cat_sqrt": 77.23433136169365,
+      "net_mean": 71.9382653387897,
+      "net_median": 74.02869974729829,
+      "hour_l1": 88.22219764776327,
+      "ensemble": 68.8371824081139
     },
     {
-      "calendar_median": 251.65443121693121,
-      "hgb_l1_context": 81.21584609235623,
-      "hgb_l2_sqrt_context": 78.49305414413631,
-      "hgb_l2_context": 80.13119310381937,
-      "hgb_l1_hourly": 87.96743232618458,
-      "context_ensemble": 77.09962330169378
+      "fold": 3,
+      "hours": 1512,
+      "median": 249.03571428571428,
+      "lgb_count": 84.96982251798518,
+      "lgb_ratio": 86.05882665274571,
+      "cat_ratio": 82.71160425406049,
+      "cat_sqrt": 81.60706415324799,
+      "net_mean": 89.72887071764143,
+      "net_median": 87.05854234120645,
+      "hour_l1": 93.53168273837744,
+      "ensemble": 80.05346475707476
     },
     {
-      "calendar_median": 214.2826388888889,
-      "hgb_l1_context": 84.67953551172988,
-      "hgb_l2_sqrt_context": 83.35372606142323,
-      "hgb_l2_context": 86.98864404182153,
-      "hgb_l1_hourly": 95.8093918466744,
-      "context_ensemble": 82.01902240770507
+      "fold": 4,
+      "hours": 1440,
+      "median": 217.95243055555557,
+      "lgb_count": 78.17880625723545,
+      "lgb_ratio": 69.86735323216172,
+      "cat_ratio": 69.51395596124249,
+      "cat_sqrt": 74.95605350158688,
+      "net_mean": 66.71307899189102,
+      "net_median": 65.93495833396179,
+      "hour_l1": 81.66419275296693,
+      "ensemble": 60.87860590293839
     },
     {
-      "calendar_median": 234.8045138888889,
-      "hgb_l1_context": 79.71452958959024,
-      "hgb_l2_sqrt_context": 73.97136663581983,
-      "hgb_l2_context": 74.80543295341468,
-      "hgb_l1_hourly": 94.49155564107227,
-      "context_ensemble": 73.07400904201099
+      "fold": 5,
+      "hours": 1440,
+      "median": 221.44791666666666,
+      "lgb_count": 87.13304043433162,
+      "lgb_ratio": 78.54242667201456,
+      "cat_ratio": 77.94471728994498,
+      "cat_sqrt": 81.9385363492249,
+      "net_mean": 76.75712106463804,
+      "net_median": 76.6181725654918,
+      "hour_l1": 90.43801708907216,
+      "ensemble": 71.09413352785631
     }
   ]
 }

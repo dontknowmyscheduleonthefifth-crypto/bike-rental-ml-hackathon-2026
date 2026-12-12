@@ -9,7 +9,7 @@ try
 
     string project = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
     string data = args.Length > 0 ? args[0] : Path.Combine(project, "Data");
-    string output = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine(project, "submission.csv"));
+    string output = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine(project, "comparison", "csharp.csv"));
 
     var original = RentalData.Load(Path.Combine(data, "train.csv"), training: true);
     var training = RentalData.CleanTraining(original);
@@ -41,16 +41,19 @@ catch (Exception error)
 
 static void ValidateInputs(Observation[] train, Observation[] test, string[] template)
 {
-    if (train.Length == 0 || train.Any(row => row.Day is < 1 or > 365 || row.Rentals < 0))
-        throw new InvalidDataException("Invalid day or rental count in train.csv.");
+    if (train.Length != 310 * 24 || train.Any(row => row.Day is < 1 or > 365 || row.Rentals is null or < 0)
+        || train.GroupBy(row => row.Day).Any(g => g.Count() != 24))
+        throw new InvalidDataException("Expected 310 complete training days with nonnegative counts.");
     if (train.Any(row => !row.Open && row.Rentals != 0))
         throw new InvalidDataException("The closure rule conflicts with the training data.");
     if (test.Length != 1320 || test.Any(row => row.Day is < 1 or > 365 || row.Hour is < 0 or > 23)
-        || test.GroupBy(row => row.Day).Any(group => group.Select(row => row.Hour).Distinct().Count() != 24))
+        || test.GroupBy(row => row.Day).Any(group => group.Count() != 24 || group.Select(row => row.Hour).Distinct().Count() != 24))
         throw new InvalidDataException("Expected 1,320 valid test hours grouped into complete days.");
     if (train.Select(row => row.Day).Intersect(test.Select(row => row.Day)).Any())
         throw new InvalidDataException("Train and test days overlap.");
-    if (template.Length != test.Length || !test.Select(row => row.Id).ToHashSet().SetEquals(template))
+    if (train.Select(row => row.Id).Intersect(test.Select(row => row.Id)).Any())
+        throw new InvalidDataException("Train and test IDs overlap.");
+    if (template.Length != test.Length || template.Distinct().Count() != test.Length || !test.Select(row => row.Id).ToHashSet().SetEquals(template))
         throw new InvalidDataException("The submission template IDs do not match test.csv.");
 }
 
