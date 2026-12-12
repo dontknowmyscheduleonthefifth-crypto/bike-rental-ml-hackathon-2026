@@ -9,6 +9,8 @@ from http.server import HTTPServer
 from pathlib import Path
 
 import bike_pipeline as bp
+import factors
+import night
 import numpy as np
 import pandas as pd
 from bike_serve import make_handler
@@ -98,9 +100,45 @@ class BikeTests(unittest.TestCase):
             if isinstance(x, tuple):
                 for left, right in zip(x, z):
                     np.testing.assert_allclose(left, right, equal_nan=True)
+            elif isinstance(x, np.ndarray):
+                np.testing.assert_allclose(x, z, equal_nan=True)
             else:
                 self.assertTrue({"id", "rentals"}.isdisjoint(x.columns))
                 pd.testing.assert_frame_equal(x, z)
+
+    def test_missing_neighbors_fall_back_to_ensemble(self):
+        state = self.bundle["refinement"]
+        rows = self.test.reset_index(drop=True)
+        known = set(self.train.day)
+        saved = set(state["boundary"][:, 0])
+        self.assertEqual(known, saved)
+        self.assertFalse(saved.intersection(rows.day))
+        pose = np.full(len(rows), 123.0)
+        adjusted = night.adjust(state, rows, pose)
+        neighbor = rows.day + np.where(rows.hour == 23, 1, -1)
+        missing = rows.hour.isin(night.HOURS) & ~neighbor.isin(known)
+        self.assertTrue(missing.any())
+        np.testing.assert_array_equal(adjusted[missing], pose[missing])
+        outside = ~rows.hour.isin(night.HOURS) | rows.open.eq(0)
+        np.testing.assert_array_equal(adjusted[outside], pose[outside])
+        self.assertTrue(np.any(adjusted != pose))
+
+    def test_reference_solar_radiation_excludes_current_day(self):
+        day = 120
+        different = self.train.copy()
+        different.loc[different.day == day, "solar"] = 9999
+        a = factors.sky_table(self.train)
+        b = factors.sky_table(different)
+        np.testing.assert_array_equal(a[day - 1], b[day - 1])
+        self.assertTrue(np.any(a != b))
+
+    def test_all_final_mixes(self):
+        for name in bp.MIXES:
+            expected = Path("variants", name.upper() + ".csv").read_bytes()
+            fitted = {**self.bundle, "winner": name}
+            self.assertEqual(
+                expected, bp.csv_bytes(bp.make_submission(fitted, self.test, self.template))
+            )
 
     def test_submission_and_shuffled_test(self):
         bp.check_submission(self.result, self.test, self.template)

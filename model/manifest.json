@@ -1,14 +1,19 @@
 {
-  "format": 3,
-  "winner": "ensemble",
+  "format": 7,
+  "winner": "v4_nn30",
   "sha256": {
-    "profiles.npz": "00f65d026256b72eefa4036b61936ed40e4c935128e91e125b3bbf6aba26e45f",
+    "profiles.npz": "78062bac0bf852cc31d1bd5c9373d2e9da7b8124cb4a0f7b8ad39ea7f7e4ce16",
     "lgb_count.txt.gz": "802a00004a9ccc8dbbdc4711e485feb003a07b53bc2feb8236f34a09413f4412",
     "lgb_ratio.txt.gz": "a4b6513fd265b938fb622e9b2c6b59c1bf982f6e690f4e94b974c7d300e6f261",
-    "cat_ratio.cbm": "d0bae5317a9d249ec5ac4380543dfbe3ba25ecb379c7b2a2fdbb9f364b5e5ba9",
-    "cat_sqrt.cbm": "07294e43a49ecfcda597b3fd19be027007a8f3df69f972d1cde1752db05ed8cf",
+    "cat_ratio.cbm": "3bb122329081af7dcfee972d80236f4aa5f8e5891be1b958c8fe67005cd1c49b",
+    "cat_sqrt.cbm": "8c6cee9dff18a9cd271a396a31f00e19f0f4e87ab1086e7945dcc62e231aa224",
     "net_mean.npz": "7af5342762617ec3601a59d74e885f1b0e1fbb8b6ac5c0d35e5bec90500b75bb",
     "net_median.npz": "de534b16d2b1047f8aef85e35acb5bd8799ec5e19ad208acce1a8d2ad65bb286",
-    "hour_l1.txt.gz": "518f8dbec75d4d941321c60707fabe7486970ace94db74fa64024beafc1af477"
+    "weather_net.npz": "a01c444bb83d5a1c49e3242539c723e81b419997c4dbb9e2e9df548c29bea576",
+    "kernel.npz": "51b3ccf5523b2f899966ed4974a83d6bf73fb4e461b10594f95149ad5ceb5889",
+    "peak.npz": "d247f4b1e79672e40d69ab0ad0fb80667d3ac214ed8844865200540e3a9686bf",
+    "hour_l1.txt.gz": "518f8dbec75d4d941321c60707fabe7486970ace94db74fa64024beafc1af477",
+    "refinement.npz": "dd4dc99ac615da5992eec8c4e50d6f59c22d39c7b9588a260b67fcdbbd68bdad",
+    "drift.npz": "0ddf4d475ce085e6486b537eec2b9bbce7b4ecc790107388e7345a51d41373ad"
   }
 }

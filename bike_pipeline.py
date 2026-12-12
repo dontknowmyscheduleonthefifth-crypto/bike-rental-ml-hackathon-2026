@@ -8,10 +8,15 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import commute
+import drift
+import kernel_model
 import lightgbm as lgb
 import neural
 import numpy as np
 import pandas as pd
+import refinement
+import weather_net
 from catboost import CatBoostRegressor
 
 
@@ -22,7 +27,10 @@ def mae(y, pred):
 SEED = 42
 LGB_SEED = 2026
 ROWS = 1320
-MODEL_VERSION = 3
+MODEL_VERSION = 7
+FINAL = "v4_nn30"
+MIXES = {"v4": 0.0, "v4_nn20": 0.2, "v4_nn30": 0.3}
+NETWORK_SEED = 1511
 TARGET = "Количество аренд"
 DAY = "День наблюдения"
 HOUR = "Час"
@@ -309,6 +317,9 @@ CONFIGS = {
     "cat_sqrt": Spec("cat", "RMSE", False, root=True),
     "net_mean": Spec("nn", "smooth_l1", True, context="net_mean"),
     "net_median": Spec("nn", "smooth_l1", True, context="net_median"),
+    "weather_net": Spec("weather", "smooth_l1", False, context="weather"),
+    "kernel": Spec("kernel", "ridge", False, context="kernel"),
+    "peak": Spec("peak", "smooth_l1", False, context="peak"),
     HOURLY: Spec("lgb", "mae", True, context="hour"),
 }
 FULL_NAMES = [k for k in CONFIGS if k != HOURLY]
@@ -318,6 +329,7 @@ def profiles_for(train):
     dry = dry_profiles(train)
     median = neural.median_profiles(train)
     return {
+        "background": weather_net.context(train),
         "calendar": calendar_estimates(train),
         "dry": dry,
         "median": median,
@@ -327,6 +339,12 @@ def profiles_for(train):
 
 
 def design(frame, profiles, context):
+    if context == "peak":
+        return commute.features(design(frame, profiles, "weather"), frame, profiles)
+    if context == "weather":
+        return weather_net.curve_features(frame, profiles["edge"], profiles["background"])
+    if context == "kernel":
+        return kernel_model.vectors(frame)
     full = context != "hour"
     X = feature_table(frame, profiles["calendar"], full)
     if context in ("net_mean", "net_median"):
@@ -349,6 +367,12 @@ def scale_for(X, spec):
 
 
 def fit_one(spec, X, train):
+    if spec.engine == "peak":
+        return commute.fit(X, train)
+    if spec.engine == "weather":
+        return weather_net.fit(X, train)
+    if spec.engine == "kernel":
+        return kernel_model.fit(X, train)
     if spec.engine == "nn":
         return neural.fit_networks(X, train, SEED + (100 if spec.context == "net_median" else 0))
     mask = train.open.eq(1).to_numpy()
@@ -388,6 +412,12 @@ def fit_one(spec, X, train):
 
 
 def forecast_one(spec, model, X, frame):
+    if spec.engine == "peak":
+        return commute.forecast(model, X, frame)
+    if spec.engine == "weather":
+        return weather_net.forecast(model, X, frame)
+    if spec.engine == "kernel":
+        return kernel_model.forecast(model, X, frame)
     if spec.engine == "nn":
         return neural.forecast(model, X, frame)
     out = np.zeros(len(frame))
@@ -405,11 +435,35 @@ def forecast_one(spec, model, X, frame):
     return out
 
 
+def fit_extra(train, profiles):
+    x = drift.features(train, profiles, design(train, profiles, "weather"))
+    snapshots = drift.fit(x, train, NETWORK_SEED, 1)
+    return {f"param{j}_{k}": w for j, snap in enumerate(snapshots) for k, w in enumerate(snap)}
+
+
+def network_prediction(state, frame, profiles):
+    x = drift.features(frame, profiles, design(frame, profiles, "weather"))
+    snapshots = [[state[f"param{j}_{k}"] for k in range(32)] for j in range(3)]
+    return drift.forecast(x, snapshots, 1, frame)
+
+
+def combine_saved(v4, nn, fraction):
+    return (1.0 - fraction) * v4 + fraction * nn
+
+
+def add_variants(oof):
+    for name, pct in MIXES.items():
+        if pct:
+            oof[name] = combine_saved(oof["v4"], oof["drift"], pct)
+
+
 def cross_validate(train, n=5):
     """Каждый день проверяется один раз. Валидационные цели не видны моделям."""
     y = train.rentals.to_numpy()
     folds = fold_assignment(train, n)
-    oof = {key: np.full(len(train), np.nan) for key in ["median", *CONFIGS, ENSEMBLE]}
+    oof = {key: np.full(len(train), np.nan) for key in ["median", *CONFIGS, "v1", "v2", ENSEMBLE]}
+    for name in [*MIXES, "drift"]:
+        oof[name] = np.full(len(train), np.nan)
     report = []
     for fold in range(n):
         select = folds == fold
@@ -426,28 +480,67 @@ def cross_validate(train, n=5):
                 if spec.context == context:
                     model = fit_one(spec, X, fit)
                     oof[name][select] = forecast_one(spec, model, V, valid)
-        oof[ENSEMBLE][select] = blend({k: oof[k][select] for k in FULL_NAMES})
+        candidates = {k: oof[k][select] for k in FULL_NAMES}
+        oof["v1"][select] = previous_blend(candidates)
+        oof["v2"][select] = second_blend(candidates)
+        oof[ENSEMBLE][select] = blend(candidates)
+        state = refinement.train(fit, profiles, design(fit, profiles, "weather"))
+        oof["v4"][select] = refinement.predict(
+            state,
+            valid,
+            profiles,
+            design(valid, profiles, "weather"),
+            group_means(candidates)[0],
+            candidates,
+        )
+        oof["drift"][select] = network_prediction(fit_extra(fit, profiles), valid, profiles)
+        add_variants(oof)
         row = {name: mae(y[select], p[select]) for name, p in oof.items()}
         report.append({"fold": fold + 1, "hours": int(select.sum()), **row})
         print(
-            f"Часть {fold + 1}/{n} · {select.sum()} часов · MAE ансамбля {row[ENSEMBLE]:.3f}",
+            f"Часть {fold + 1}/{n} · {select.sum()} часов · MAE v4 {row['v4']:.3f}",
             flush=True,
         )
     if not all(np.isfinite(p).all() for p in oof.values()):
         raise ValueError("Не все строки проверены")
     scores = {name: mae(y, p) for name, p in oof.items()}
-    winner = min([*FULL_NAMES, ENSEMBLE], key=scores.get)
+    winner = FINAL
     return scores, report, winner, oof
 
 
+def group_means(predictions):
+    trees = np.mean(
+        [predictions[k] for k in ("lgb_count", "lgb_ratio", "cat_ratio", "cat_sqrt")], axis=0
+    )
+    relative = (predictions["net_mean"] + predictions["net_median"]) / 2
+    return trees, relative
+
+
+def previous_blend(predictions):
+    """Точный набор моделей первой отправки для парного сравнения по дням."""
+    trees, relative = group_means(predictions)
+    return (trees + relative) / 2
+
+
+def second_blend(predictions):
+    """Фиксированные веса семейств по локальной проверке. Все значения в арендах за час."""
+    trees, relative = group_means(predictions)
+    return (
+        0.20 * trees
+        + 0.10 * relative
+        + 0.50 * predictions["weather_net"]
+        + 0.20 * predictions["kernel"]
+    )
+
+
 def blend(predictions):
-    """Половина веса у деревьев, половина у нейросетей, внутри групп поровну."""
-    trees = [p for k, p in predictions.items() if CONFIGS[k].engine != "nn"]
-    networks = [p for k, p in predictions.items() if CONFIGS[k].engine == "nn"]
-    return (np.mean(trees, axis=0) + np.mean(networks, axis=0)) / 2
+    """Половина веса у версии 2, половина у моделей с профилями по времени суток."""
+    return 0.5 * second_blend(predictions) + 0.5 * predictions["peak"]
 
 
 def members(winner):
+    if winner in MIXES:
+        return FULL_NAMES
     if winner not in [*FULL_NAMES, ENSEMBLE]:
         raise ValueError("Неизвестная модель")
     return FULL_NAMES if winner == ENSEMBLE else [winner]
@@ -459,7 +552,11 @@ def train_bundle(train, winner):
     for key in [*members(winner), HOURLY]:
         spec = CONFIGS[key]
         models[key] = fit_one(spec, design(train, profiles, spec.context), train)
-    return {"winner": winner, "profiles": profiles, "models": models}
+    bundle = {"winner": winner, "profiles": profiles, "models": models}
+    if winner in MIXES:
+        bundle["refinement"] = refinement.train(train, profiles, design(train, profiles, "weather"))
+        bundle["drift"] = fit_extra(train, profiles)
+    return bundle
 
 
 def predict_observations(bundle, observations, full=True):
@@ -478,6 +575,22 @@ def predict_observations(bundle, observations, full=True):
         predictions.append(
             forecast_one(spec, bundle["models"][name], tables[spec.context], observations)
         )
+    if full and bundle["winner"] in MIXES:
+        individual = dict(zip(names, predictions))
+        base = refinement.predict(
+            bundle["refinement"],
+            observations,
+            bundle["profiles"],
+            tables["weather"],
+            group_means(individual)[0],
+            individual,
+        )
+        pct = MIXES[bundle["winner"]]
+        if pct == 0:
+            return base
+        return combine_saved(
+            base, network_prediction(bundle["drift"], observations, bundle["profiles"]), pct
+        )
     return blend(dict(zip(names, predictions))) if len(names) > 1 else predictions[0]
 
 
@@ -491,7 +604,7 @@ def save_bundle(bundle, directory):
     np.savez_compressed(directory / "profiles.npz", **bundle["profiles"])
     files = ["profiles.npz"]
     for key, model in bundle["models"].items():
-        if CONFIGS[key].engine == "nn":
+        if CONFIGS[key].engine in ("nn", "weather", "kernel", "peak"):
             filename = key + ".npz"
             np.savez_compressed(directory / filename, **model)
         elif CONFIGS[key].engine == "cat":
@@ -502,6 +615,11 @@ def save_bundle(bundle, directory):
             content = model.model_to_string().encode("utf-8")
             (directory / filename).write_bytes(gzip.compress(content, mtime=0))
         files.append(filename)
+    if bundle["winner"] in MIXES:
+        np.savez_compressed(directory / "refinement.npz", **bundle["refinement"])
+        files.append("refinement.npz")
+        np.savez_compressed(directory / "drift.npz", **bundle["drift"])
+        files.append("drift.npz")
     manifest = {
         "format": MODEL_VERSION,
         "winner": bundle["winner"],
@@ -528,7 +646,7 @@ def load_bundle(directory):
         profiles = dict(arrays)
     models = {}
     for key in [*members(meta["winner"]), HOURLY]:
-        if CONFIGS[key].engine == "nn":
+        if CONFIGS[key].engine in ("nn", "weather", "kernel", "peak"):
             with np.load(checked(key + ".npz"), allow_pickle=False) as arrays:
                 model = dict(arrays)
         elif CONFIGS[key].engine == "cat":
@@ -538,7 +656,13 @@ def load_bundle(directory):
             text = gzip.decompress(checked(key + ".txt.gz").read_bytes()).decode("utf-8")
             model = lgb.Booster(model_str=text)
         models[key] = model
-    return {"winner": meta["winner"], "profiles": profiles, "models": models}
+    bundle = {"winner": meta["winner"], "profiles": profiles, "models": models}
+    if meta["winner"] in MIXES:
+        with np.load(checked("drift.npz"), allow_pickle=False) as arrays:
+            bundle["drift"] = dict(arrays)
+        with np.load(checked("refinement.npz"), allow_pickle=False) as arrays:
+            bundle["refinement"] = dict(arrays)
+    return bundle
 
 
 def make_submission(bundle, test, template):
@@ -594,6 +718,10 @@ def write_outputs(output, bundle, test, template, scores, folds):
         check_submission(result, test, template)
         report = {
             "seeds": {
+                "drift": NETWORK_SEED,
+                "weather_net": list(weather_net.SEEDS),
+                "peak": list(commute.SEEDS),
+                "refinement": list(refinement.SEEDS),
                 "catboost": SEED,
                 "lightgbm": LGB_SEED,
                 "net_mean": list(range(SEED, SEED + neural.REPEATS)),
@@ -616,12 +744,41 @@ def write_outputs(output, bundle, test, template, scores, folds):
     return result, report
 
 
+def get_validation(train, path, retrain=False):
+    """Файл с отложенными прогнозами нужен для отчёта. Обучение итоговых моделей его не читает."""
+    if retrain:
+        return cross_validate(train)
+    cache = pd.read_csv(path)
+    if not cache[KEYS].equals(train[KEYS]) or not np.array_equal(
+        cache["fold"], fold_assignment(train)
+    ):
+        raise ValueError("Разбиение изменилось. Нужна повторная проверка --revalidate")
+    y = train.rentals.to_numpy()
+    oof = {k: cache[k].to_numpy() for k in cache if k not in [*KEYS, "fold"]}
+    add_variants(oof)
+    scores = {name: mae(y, p) for name, p in oof.items()}
+    rows = []
+    for i in range(5):
+        ix = cache["fold"].to_numpy() == i
+        rows.append(
+            {
+                "fold": i + 1,
+                "hours": int(ix.sum()),
+                **{name: mae(y[ix], p[ix]) for name, p in oof.items()},
+            }
+        )
+    return scores, rows, FINAL, oof
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("Data"))
     parser.add_argument("--output", type=Path, default=Path("."))
     parser.add_argument(
         "--verify", action="store_true", help="Сверить сохранённую модель и CSV без обучения"
+    )
+    parser.add_argument(
+        "--revalidate", action="store_true", help="Заново провести пять разбиений по дням"
     )
     args = parser.parse_args()
     _, _, train, test, template = read_inputs(args.data)
@@ -636,7 +793,9 @@ def main():
             raise ValueError("CSV отличается от прогнозов модели или записанного хеша")
         print(f"OK · {len(test)} строк · SHA-256 {digest(path)}")
         return
-    scores, folds, winner, _ = cross_validate(train)
+    scores, folds, winner, _ = get_validation(
+        train, Path(__file__).with_name("validation.csv"), args.revalidate
+    )
     bundle = train_bundle(train, winner)
     _, report = write_outputs(args.output, bundle, test, template, scores, folds)
     print(json.dumps(report, ensure_ascii=False, indent=2))
