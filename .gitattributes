@@ -1,0 +1,7 @@
+*.csv text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.ipynb text eol=lf
+*.cbm binary
+*.gz binary
+*.npz binary

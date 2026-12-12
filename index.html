@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Велопрокат · Прогноз спроса</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#14332e;background:#f2f5ef;font:16px/1.45 system-ui,sans-serif}
+main{width:min(1060px,93%);margin:38px auto}header,.bar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{font-size:.77rem;letter-spacing:.13em;font-weight:750;color:#356454}h1{font-size:clamp(1.9rem,4vw,2.9rem);line-height:1.13;letter-spacing:-.04em;margin:8px 0 24px}
+h2{font-size:1.1rem;letter-spacing:-.025em;margin:0 0 15px}p{margin:10px 0}main>section{display:grid;grid-template-columns:1.8fr 1fr;gap:20px;align-items:start}
+form,aside,#daily{border-radius:24px;padding:clamp(18px,3vw,32px);background:white;border:1px solid #dfe7df}
+aside{background:#123d35;color:white;border:0}aside p,.muted{color:#b6d2c8;font-size:.92rem}aside strong{display:block;color:#dbf78c;letter-spacing:-.055em;font-size:clamp(3.1rem,6vw,4.7rem);font-variant-numeric:tabular-nums;line-height:1.15}
+hr{border:0;border-top:1px solid #e2e8de;margin:23px 0}aside hr{border-color:#386056}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 18px}
+label{font-size:.88rem;font-weight:550;display:flex;flex-direction:column;justify-content:space-between;gap:5px}
+input,select,button{font:inherit;color:inherit;padding:10px 12px;border:1px solid #ccd8d1;background:white;border-radius:10px;width:100%;min-width:0}
+button{cursor:pointer;background:#136654;color:white;border:0;font-weight:650;width:auto;padding:12px 20px}
+button:hover{background:#0b4e40}button:disabled{opacity:.6;cursor:wait}button.secondary{color:#194a40;background:#e6efe9}
+button:focus-visible,input:focus,select:focus{outline:3px solid #b6d87e}
+#note,.hint{color:#526a61;font-size:.87rem}#note{margin:12px 0 0}.actions{margin-top:22px}
+#error{background:#fee8dd;color:#8a2c15;padding:12px;border-radius:10px}#daily{margin-top:20px}#days{width:125px}
+.graph{display:grid;grid-template-columns:repeat(24,1fr);height:210px;gap:clamp(2px,.5vw,7px);margin:24px 0 10px}
+.slot{display:flex;flex-direction:column;justify-content:end;align-items:center;font-size:.76rem;min-width:0;gap:6px}
+.col{background:#27806e;border-radius:5px 5px 2px 2px;width:100%;min-height:1px}.peak{background:#a3bc40}
+.slot:hover .col,.slot:focus .col{background:#bf6739}.slot:focus{outline:1px dashed #366}
+summary{cursor:pointer}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:6px;border-bottom:1px solid #e2e8de}td:first-child,th:first-child{text-align:left}
+@media(max-width:740px){main{margin:18px auto}main>section{grid-template-columns:1fr}.slot:nth-child(even) span{visibility:hidden}.fields{gap:12px}.bar{gap:8px}aside{padding:22px}.slot{font-size:.67rem}}
+</style>
+<main>
+<header><div class="brand">ВЕЛОПРОКАТ &nbsp; / &nbsp; ПОЧАСОВОЙ СПРОС</div><svg width="66" height="38" viewBox="0 0 74 40" fill="none" stroke="#146452" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="15" cy="26" r="12"/><circle cx="59" cy="26" r="12"/><path d="M15 26 29 10H51L36 26H15M36 26 25 4H20M24 4H31M59 26 48 3H58"/></svg></header>
+<h1>Прогноз спроса на велосипеды</h1>
+<p id="error" role="alert" hidden></p>
+<section>
+<form id="request">
+<h2>Когда работает прокат</h2>
+<div class="fields">
+<label>День наблюдения<input id="day" type="number" min="1" max="365" required value="121"></label>
+<label>Час суток<select id="hour"></select></label>
+<label>Праздничный день<select id="holiday"><option>Нет</option><option>Да</option></select></label>
+<label>Прокат открыт<select id="open"><option>Да</option><option>Нет</option></select></label>
+</div>
+<p id="note"></p>
+<hr><h2>Погода в этот час</h2>
+<div class="fields" id="weather"></div>
+<div class="bar actions"><button type="submit">Рассчитать спрос</button><button type="reset" class="secondary">Сбросить</button></div>
+</form>
+<aside aria-live="polite">
+<h2 id="period">Один час</h2><strong id="answer">—</strong>аренд в час
+<p id="exact"></p><hr>
+<p>Для одного часа модель использует календарь и погоду в выбранный час. Закрытому прокату соответствует нулевой спрос.</p>
+<p>Суточный прогноз учитывает погоду за все 24 часа. Именно этот режим используется для Kaggle.</p>
+</aside>
+</section>
+<div id="daily" hidden>
+<div class="bar"><h2 style="margin:0">Спрос за сутки</h2><label>День из test.csv<select id="days"></select></label></div>
+<p class="hint" id="summary"></p><div id="chart" class="graph"></div><p id="point" aria-live="polite"></p>
+<details><summary>Все часы и прогнозы</summary><table><thead><tr><th>Время</th><th>Аренд за час</th></tr></thead><tbody id="rows"></tbody></table></details>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id), time=h=>String(h).padStart(2,'0')+':00';
+const week=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
+const calendar=d=>[week[(d+3)%7],d<=90?'Зима':d<=182?'Весна':d<=274?'Лето':'Осень'];
+const fields=['Температура воздуха, °C','Влажность, %','Скорость ветра, м/с','Видимость, м','Температура точки росы, °C','Солнечная радиация, МДж/м²','Количество осадков, мм','Высота снежного покрова, см'];
+const defaults=[15,55,2,12000,6,.8,0,0];
+const number=x=>x.toLocaleString('ru-RU',{maximumFractionDigits:2});
+function fail(e){$('error').hidden=false;$('error').textContent=e.message}
+async function request(path,data){
+ const r=await fetch(path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});
+ const msg=await r.json();if(!r.ok)throw Error(msg.error);return msg
+}
+function edit(){
+ const d=+$('day').value;
+ $('note').textContent=d>=1&&d<=365&&Number.isInteger(d)?calendar(d).join(' · '):'Укажите день от 1 до 365';
+ $('answer').textContent='—';$('period').textContent='Один час';$('exact').textContent='Нажмите «Рассчитать спрос»';$('error').hidden=true
+}
+async function calculate(e){
+ e?.preventDefault();edit();const d=+$('day').value,h=+$('hour').value,[wd,season]=calendar(d);
+ const row={'День наблюдения':d,'День недели':wd,'Сезон':season,'Час':h,'Праздничный день':$('holiday').value,'Работа велопроката':$('open').value};
+ fields.forEach((s,i)=>row[s]=+$('w'+i).value);
+ const btn=$('request').querySelector('button');btn.disabled=true;
+ try{const p=(await request('/predict',row)).predictions[0].prediction;
+ $('period').textContent=wd+' · '+time(h);$('answer').textContent=number(Math.round(p));$('exact').textContent=row['Работа велопроката']==='Нет'?'Прокат закрыт':'Оценка модели с округлением до сотых — '+number(p)}
+ catch(err){fail(err)}finally{btn.disabled=false}
+}
+async function daily(){
+ const d=$('days').value;$('days').disabled=true;
+ try{const data=await request('/days/'+d),out=(await request('/predict',data)).predictions;
+ const peak=Math.max(...out.map(x=>x.prediction)),total=out.reduce((s,x)=>s+x.prediction,0);
+ $('summary').textContent=calendar(+d).join(' · ')+' · За сутки около '+number(Math.round(total))+' аренд';
+ $('chart').replaceChildren();$('rows').replaceChildren();
+ for(const x of out){
+ const div=document.createElement('div'),col=document.createElement('div'),tick=document.createElement('span');
+ div.className='slot';div.tabIndex=0;col.className='col'+(peak&&x.prediction===peak?' peak':'');col.style.height=(x.prediction/Math.max(1,peak)*85)+'%';
+ tick.textContent=x.hour;div.append(col,tick);div.title=time(x.hour)+' · '+number(x.prediction)+' аренд в час';
+ div.onmouseenter=div.onfocus=()=>{$('point').textContent=div.title};$('chart').append(div);
+ const tr=$('rows').insertRow();tr.insertCell().textContent=time(x.hour);tr.insertCell().textContent=number(x.prediction)}
+ $('point').textContent=peak?'Пик в '+time(out.find(x=>x.prediction===peak).hour)+' · '+number(peak)+' аренд в час':'Прокат закрыт весь день'
+ }catch(err){fail(err)}finally{$('days').disabled=false}
+}
+async function start(){
+ const schema=await request('/schema');
+ for(let h=0;h<24;h++)$('hour').add(new Option(time(h),h,h===17,h===17));
+ fields.forEach((s,i)=>{const label=document.createElement('label'),input=document.createElement('input');label.textContent=s;
+ const [min,max]=schema.ranges[s];Object.assign(input,{id:'w'+i,type:'number',step:'any',min,max,defaultValue:defaults[i],required:true});
+ label.append(input);$('weather').append(label)});
+ $('request').oninput=edit;$('request').onsubmit=calculate;$('request').onreset=()=>setTimeout(edit,0);await calculate();
+ const days=(await request('/days')).days;
+ if(days.length){$('daily').hidden=false;for(const d of days)$('days').add(new Option(d,d,d===145,d===145));$('days').onchange=daily;await daily()}
+}
+start().catch(fail);
+</script>
+</html>

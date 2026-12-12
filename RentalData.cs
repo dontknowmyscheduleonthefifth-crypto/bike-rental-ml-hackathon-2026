@@ -72,8 +72,11 @@ internal static class RentalData
             .Select(group =>
             {
                 var ordered = group.OrderByDescending(row => row.Weather.Count(float.IsFinite))
-                    .ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
+                    .ToArray();
                 var best = ordered[0];
+                if (ordered.Any(row => (row.Season, row.Weekday, row.Holiday, row.Open) !=
+                                       (best.Season, best.Weekday, best.Holiday, best.Open)))
+                    throw new InvalidDataException($"Conflicting calendar for day {best.Day}, hour {best.Hour}.");
                 if (ordered.Any(row => row.Rentals != best.Rentals))
                     throw new InvalidDataException($"Conflicting targets for day {best.Day}, hour {best.Hour}.");
                 return best with
